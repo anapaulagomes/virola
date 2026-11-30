@@ -170,6 +170,20 @@ sbatch --export=ALL,EXTRA_ARGS="--permutations 5000" vir/adapters/datasus/bin/sl
 The ablation array index range (`#SBATCH --array=0-9` in `slurm_ablation.sh`) must match the
 number of lines in `vir/adapters/datasus/bin/cities.txt`.
 
+On the FU Berlin HPC, keep the shared data (`DATA_DIR`, with `raw/` and `virola.db`) on
+`/scratch/$USER`. DuckDB is slow on that shared filesystem and allows one writer per file, so each
+job copies the inputs it needs (`virola.db`, plus `processed/prepared_*.parquet` for the ablation
+and `interim/cleaned_*.parquet` with `--skip-clean`) to `/localscratch/$USER/$SLURM_JOB_ID` and
+runs there with `DATA_DIR` pointing at it. Raw data is read in place from `RAW_DATA_DIR`. When the
+job ends, even if some cities failed, its outputs are copied to
+`$DATA_DIR/results/<job name>_<job id>/` and the local copy is deleted. The pipeline returns
+`virola.db`, `runs/`, `processed/prepared_*.parquet` and the cleaned interim files; the ablation
+returns `validation/` and `outputs/`. Directories with many files arrive as `.tar` archives. The
+shared `virola.db` is never overwritten, so merge results from `results/` yourself.
+
+Never set `SLURM_CPUS_PER_TASK` in `.env`: Slurm sets it, and the scripts keep the allocated CPU
+count even when `.env` assigns it or `NUMBER_OF_THREADS`.
+
 ---
 
 ## AKTIN (Germany)
