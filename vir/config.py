@@ -64,3 +64,4 @@ def get_indicative_label(enabled: bool = INDICATIVE_ENABLED) -> str:
 # snf config
 AFFINITY_ZSCORE_PERMS = 1000
 AFFINITY_ZSCORE_SEED = 42
+SPECTRAL_CLUSTERING_SEED = 42
