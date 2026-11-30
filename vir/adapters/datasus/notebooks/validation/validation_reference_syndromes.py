@@ -35,18 +35,26 @@ def _():
         CODE_TYPES_MAPPING,
         IBGE_CITY_MAP,
     )
-    from vir.config import PROJ_ROOT, REFERENCES_DIR
+    from vir.adapters.datasus.reference_syndromes import (
+        match_reference_codes,
+        presence_matrix,
+        with_match_key,
+    )
+    from vir.config import BRAZIL_STATES_GEOJSON, REFERENCES_DIR
     from vir.db import fetch_cluster_assignments, fetch_runs
 
     return (
+        BRAZIL_STATES_GEOJSON,
         CITY_NAMES,
         CODE_TYPES_MAPPING,
         DatasusAdapter,
         IBGE_CITY_MAP,
-        PROJ_ROOT,
         REFERENCES_DIR,
         fetch_cluster_assignments,
         fetch_runs,
+        match_reference_codes,
+        presence_matrix,
+        with_match_key,
     )
 
 
@@ -125,32 +133,14 @@ def _(CODE_TYPES_MAPPING, REFERENCES_DIR, pl):
 
 
 @app.cell
-def _(pl):
-    def _build_match_key(frame: pl.DataFrame) -> pl.DataFrame:
-        return frame.with_columns(
-            pl.when(pl.col("code_type") == "cid10")
-            .then(pl.col("code").str.slice(0, 3))
-            .otherwise(pl.col("code"))
-            .alias("match_key")
-        )
-
-    def match_reference_codes(anchor: pl.DataFrame, run_assignments: pl.DataFrame) -> pl.DataFrame:
-        anchor_keys = _build_match_key(anchor).select("match_key", "code_type").unique()
-        return _build_match_key(run_assignments).join(
-            anchor_keys, on=["match_key", "code_type"], how="inner"
-        )
-
+def _(pl, with_match_key):
     def count_reference_categories(anchor: pl.DataFrame) -> int:
-        return _build_match_key(anchor).select("match_key", "code_type").unique().height
+        return with_match_key(anchor).select("match_key", "code_type").unique().height
 
     def count_corpus_categories(run_assignments: pl.DataFrame) -> int:
-        return _build_match_key(run_assignments).select("match_key", "code_type").unique().height
+        return with_match_key(run_assignments).select("match_key", "code_type").unique().height
 
-    return (
-        count_corpus_categories,
-        count_reference_categories,
-        match_reference_codes,
-    )
+    return count_corpus_categories, count_reference_categories
 
 
 @app.cell
@@ -1062,7 +1052,7 @@ def _(
 
 
 @app.cell
-def _(PROJ_ROOT, defaultdict, json):
+def _(BRAZIL_STATES_GEOJSON, defaultdict, json, mo):
     _STATE_TO_REGION = {
         "AC": "North",
         "AP": "North",
@@ -1093,7 +1083,18 @@ def _(PROJ_ROOT, defaultdict, json):
         "MT": "Central-West",
     }
 
-    with open(PROJ_ROOT / "publication" / "brazil-states.geojson") as _file:
+    mo.stop(
+        not BRAZIL_STATES_GEOJSON.exists(),
+        mo.callout(
+            mo.md(
+                f"Brazil state outlines not found at `{BRAZIL_STATES_GEOJSON}`. "
+                "The maps below need this GeoJSON (not versioned); place it there to render them."
+            ),
+            kind="warn",
+        ),
+    )
+
+    with open(BRAZIL_STATES_GEOJSON) as _file:
         _geojson = json.load(_file)
 
     brazil_state_lons, brazil_state_lats = [], []
@@ -1332,9 +1333,15 @@ def _(
 
 
 @app.cell
-def _(outputs_dir, pacman_map):
-    pacman_map("arboviroses", "Arboviroses").write_image(outputs_dir / "pacmanmap_arboviroses.pdf")
-    pacman_map("uri", "Influenza Like Illness").write_image(outputs_dir / "pacmanmap_ili.pdf")
+def _(go, outputs_dir, pacman_map):
+    for _syndrome_key, _title, _filename in [
+        ("arboviroses", "Arboviroses", "pacmanmap_arboviroses.pdf"),
+        ("uri", "Influenza Like Illness", "pacmanmap_ili.pdf"),
+    ]:
+        _map = pacman_map(_syndrome_key, _title)
+        # pacman_map returns a warning callout instead of a figure when there is no data
+        if isinstance(_map, go.Figure):
+            _map.write_image(outputs_dir / _filename)
     return
 
 
@@ -1384,8 +1391,9 @@ def _(mo):
 
     - Rows are the reference codes in their canonical order, followed by the
       other codes that appear in any of the displayed clusters (sorted).
-    - Column 1 is `code`. Column 2 (`REFERENCE`) marks the reference
-      definition itself (`X` for anchor codes).
+    - Columns 1 and 2 are `code` and `code_type`: CIAP-2 and CID-10 share code
+      shapes (`A77`), so a code is only identified with its type. Column 3
+      (`REFERENCE`) marks the reference definition itself.
     - Following columns are the coherent clusters (cluster precision ≥
       threshold) across the selected city runs, dominant cluster first within
       each city. Column names are `<city> / cluster <id>`.
@@ -1404,97 +1412,34 @@ def _(
     cross_city_run_select,
     fetch_cluster_assignments,
     fetch_runs,
-    match_reference_codes,
     mo,
     outputs_dir,
     pl,
     precision_threshold,
+    presence_matrix,
 ):
     mo.stop(
         not cross_city_run_select.value,
         mo.callout(mo.md("Select at least one run."), kind="warn"),
     )
 
-    def _build_presence_matrix(
-        anchor: pl.DataFrame,
-        run_id_to_city: dict[int, str],
-        threshold_fraction: float,
-    ) -> pl.DataFrame:
-        anchor_codes_ordered: list[str] = []
-        seen_anchor_codes: set[str] = set()
-        for code in anchor["code"].to_list():
-            if code not in seen_anchor_codes:
-                seen_anchor_codes.add(code)
-                anchor_codes_ordered.append(code)
-
-        cluster_columns: list[tuple[str, set[str]]] = []
-        present_other_codes: set[str] = set()
-        matched_reference_codes: set[str] = set()
-
-        for run_id, city_name in run_id_to_city.items():
-            run_assignments = fetch_cluster_assignments(run_id).select(
-                ["code", "code_type", "cluster_id"]
-            )
-            if run_assignments.is_empty():
-                continue
-            cluster_sizes = run_assignments.group_by("cluster_id").agg(
-                pl.len().alias("cluster_size")
-            )
-            hits = match_reference_codes(anchor, run_assignments)
-            if hits.is_empty():
-                continue
-            run_reference_codes = set(hits["code"].to_list())
-            matched_reference_codes.update(run_reference_codes)
-            coherent = (
-                hits.group_by("cluster_id")
-                .agg(pl.len().alias("reference_codes"))
-                .join(cluster_sizes, on="cluster_id")
-                .filter(pl.col("reference_codes") / pl.col("cluster_size") >= threshold_fraction)
-                .sort("reference_codes", descending=True)
-            )
-            for cluster_id in coherent["cluster_id"].to_list():
-                cluster_codes_present = set(
-                    run_assignments.filter(pl.col("cluster_id") == cluster_id)["code"].to_list()
-                )
-                present_other_codes.update(
-                    cluster_codes_present - run_reference_codes - seen_anchor_codes
-                )
-                column_name = f"{city_name} / cluster {cluster_id}"
-                cluster_columns.append((column_name, cluster_codes_present))
-
-        reference_code_set = seen_anchor_codes | matched_reference_codes
-        expanded_reference_codes = sorted(matched_reference_codes - seen_anchor_codes)
-        other_codes_ordered = sorted(present_other_codes - matched_reference_codes)
-        all_code_rows = anchor_codes_ordered + expanded_reference_codes + other_codes_ordered
-
-        rows: list[dict] = []
-        for code in all_code_rows:
-            row = {
-                "code": code,
-                "REFERENCE": "X" if code in reference_code_set else "",
-            }
-            for column_name, codes_present in cluster_columns:
-                row[column_name] = "X" if code in codes_present else ""
-            rows.append(row)
-
-        ordered_columns = ["code", "REFERENCE", *(name for name, _ in cluster_columns)]
-        return pl.DataFrame(rows).select(ordered_columns)
-
-    _run_id_to_city = {
-        row["run_id"]: row["city"]
+    _assignments_by_city = {
+        row["city"]: fetch_cluster_assignments(row["run_id"]).select(
+            ["code", "code_type", "cluster_id"]
+        )
         for row in fetch_runs()
         .filter(pl.col("run_id").is_in(cross_city_run_select.value))
         .sort("city")
-        .select(["run_id", "city"])
         .iter_rows(named=True)
     }
-
     _threshold_fraction = precision_threshold.value / 100
 
-    _arbovirus_presence_matrix = _build_presence_matrix(
-        anchor_arbovirus, _run_id_to_city, _threshold_fraction
+    _arbovirus_presence_matrix = presence_matrix(
+        anchor_arbovirus, _assignments_by_city, threshold_fraction=_threshold_fraction
     )
-    _uri_presence_matrix = _build_presence_matrix(anchor_uri, _run_id_to_city, _threshold_fraction)
+    _uri_presence_matrix = presence_matrix(
+        anchor_uri, _assignments_by_city, threshold_fraction=_threshold_fraction
+    )
 
     _arbovirus_presence_matrix.write_csv(outputs_dir / "arbovirus_clusters_vs_reference.csv")
     _uri_presence_matrix.write_csv(outputs_dir / "uri_clusters_vs_reference.csv")

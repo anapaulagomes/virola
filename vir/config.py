@@ -26,6 +26,9 @@ REFERENCES_DIR = PROJ_ROOT / "vir" / "adapters" / "datasus" / "references"
 VIEWS_CACHE_DIR = DATA_DIR / "views"
 VALIDATION_DIR = DATA_DIR / "validation"
 OUTPUTS_DIR = DATA_DIR / "outputs"
+# Third-party inputs that are not versioned (e.g. map geometries)
+EXTERNAL_DATA_DIR = DATA_DIR / "external"
+BRAZIL_STATES_GEOJSON = EXTERNAL_DATA_DIR / "brazil-states.geojson"
 
 RAW_DATA_FILE = RAW_DATA_DIR / "base_aesop_raw_extracao_01042026.parquet/*.parquet"
 
@@ -38,6 +41,7 @@ dirs = (
     VIEWS_CACHE_DIR,
     VALIDATION_DIR,
     OUTPUTS_DIR,
+    EXTERNAL_DATA_DIR,
 )
 for _directory in dirs:
     _directory.mkdir(parents=True, exist_ok=True)
