@@ -477,6 +477,7 @@ def model_snf(
     year_max: int = typer.Option(2024, "--year-max", help="Maximum year (inclusive)"),
     snf_k: int = typer.Option(10, "--snf-k", help="SNF parameter k"),
     n_clusters: int = typer.Option(200, "--n-clusters", help="Number of clusters"),
+    min_weeks: int = typer.Option(12, "--min-weeks", help="Minimum weeks for temporal view"),
     notes: Optional[str] = typer.Option(
         None, "--notes", help="Free-text note for this run (e.g. 'run for paper')"
     ),
@@ -500,6 +501,8 @@ def model_snf(
         str(snf_k),
         "--n-clusters",
         str(n_clusters),
+        "--min-weeks",
+        str(min_weeks),
     ]
     if notes:
         args.extend(["--notes", notes])
@@ -668,6 +671,8 @@ def pipeline_run(
         str(snf_k),
         "--n-clusters",
         str(n_clusters),
+        "--min-weeks",
+        str(min_weeks),
         "--output",
         str(CLUSTERING_DIR),
         *model_args,

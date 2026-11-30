@@ -62,6 +62,7 @@ def _():
         AFFINITY_ZSCORE_PERMS,
         AFFINITY_ZSCORE_SEED,
         CLUSTERING_DIR,
+        MIN_WEEKS,
         get_indicative_label,
     )
     from vir.db import (
@@ -84,6 +85,7 @@ def _():
         ADAPTERS,
         CLUSTERING_DIR,
         ClinicalView,
+        MIN_WEEKS,
         AFFINITY_ZSCORE_PERMS,
         AFFINITY_ZSCORE_SEED,
         DemographicView,
@@ -115,16 +117,27 @@ def _(mo):
 
 
 @app.cell
-def _(CLUSTERING_DIR, Path, args, datetime, AFFINITY_ZSCORE_PERMS):
+def _(CLUSTERING_DIR, MIN_WEEKS, Path, args, datetime, AFFINITY_ZSCORE_PERMS):
     year_min = args.get("year-min", 2022)
     year_max = args.get("year-max", 2024)
+    min_weeks = int(args.get("min-weeks", MIN_WEEKS))
     snf_k = args.get("snf-k", 10)
     n_clusters = args.get("n-clusters", 200)
     output_dir = Path(args.get("output") or str(CLUSTERING_DIR))
     notes = args.get("notes") or None
     run_start = datetime.now().isoformat()
     n_permutations = int(args.get("permutations", AFFINITY_ZSCORE_PERMS))
-    return n_clusters, notes, output_dir, run_start, snf_k, year_max, year_min, n_permutations
+    return (
+        min_weeks,
+        n_clusters,
+        notes,
+        output_dir,
+        run_start,
+        snf_k,
+        year_max,
+        year_min,
+        n_permutations,
+    )
 
 
 @app.cell
@@ -204,10 +217,10 @@ def _(df, extract_dataset_name, file_path):
 
 
 @app.cell
-def _(ClinicalView, DemographicView, TemporalView, model, view_params):
+def _(ClinicalView, DemographicView, TemporalView, min_weeks, model, view_params):
     # Instantiate views
     clinical_view = ClinicalView(**view_params, params={"model": model})
-    temporal_view = TemporalView(**view_params)
+    temporal_view = TemporalView(**view_params, params={"min_weeks": min_weeks})
     demographic_view = DemographicView(**view_params)
 
     # Get distance matrices (cached)
