@@ -170,6 +170,12 @@ sbatch --export=ALL,EXTRA_ARGS="--permutations 5000" vir/adapters/datasus/bin/sl
 The ablation array index range (`#SBATCH --array=0-9` in `slurm_ablation.sh`) must match the
 number of lines in `vir/adapters/datasus/bin/cities.txt`.
 
+Under Slurm, each job copies the inputs it needs from `DATA_DIR` to a work dir on node-local
+scratch (`/localscratch/$USER/$SLURM_JOB_ID`) and runs there; raw data is read in place from
+`RAW_DATA_DIR`. When the job ends, its outputs are copied to
+`$DATA_DIR/results/<job name>_<job id>/` and the work dir is removed. The shared `virola.db` is
+never overwritten. Do not set `SLURM_CPUS_PER_TASK` in `.env`.
+
 ---
 
 ## AKTIN (Germany)

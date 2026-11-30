@@ -23,25 +23,31 @@ CITIES_FILE="$PROJ_ROOT/vir/adapters/datasus/bin/cities.txt"
 
 export NUMBER_OF_THREADS="${SLURM_CPUS_PER_TASK:-16}"
 
-# Override data directory for HPC shared filesystem if needed
-# export DATA_DIR=/path/to/shared/data
-
 mkdir -p "$PROJ_ROOT/logs"
+
+cd "$PROJ_ROOT"
+
+source "$PROJ_ROOT/vir/adapters/datasus/bin/slurm_workdir.sh"
+slurm_load_env
+slurm_workdir_enter
+
+# Inputs the pipeline reads, then the outputs to copy back.
+slurm_workdir_stage_in virola.db virola.db.wal
+if [[ " ${EXTRA_ARGS:-} " == *" --skip-clean "* ]]; then
+    slurm_workdir_stage_in "interim/cleaned_*.parquet"
+else
+    slurm_workdir_stage_out "interim/cleaned_*.parquet"
+fi
+slurm_workdir_stage_out virola.db virola.db.wal runs "processed/prepared_*.parquet" outputs
 
 echo "========================================================"
 echo "Job:     ${SLURM_JOB_ID:-local}"
 echo "CPUs:    $NUMBER_OF_THREADS"
 echo "Node:    ${SLURMD_NODENAME:-local}"
+echo "Data:    ${DATA_DIR:-$PROJ_ROOT/data}"
 echo "Started: $(date)"
 echo "========================================================"
 
-cd "$PROJ_ROOT"
-
-if [[ -f "$PROJ_ROOT/.env" ]]; then
-    set -a
-    source "$PROJ_ROOT/.env"
-    set +a
-fi
 source "${UV_PROJECT_ENVIRONMENT:-$PROJ_ROOT/.venv}/bin/activate"
 
 FAILED=()
