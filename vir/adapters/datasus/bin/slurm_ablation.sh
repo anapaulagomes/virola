@@ -32,14 +32,22 @@ mkdir -p "$PROJ_ROOT/data/validation/ablation"
 
 cd "$PROJ_ROOT"
 
-if [[ -f "$PROJ_ROOT/.env" ]]; then
-    set -a
-    source "$PROJ_ROOT/.env"
-    set +a
-fi
+# Under Slurm, run on node-local scratch: see slurm_workdir.sh.
+source "$PROJ_ROOT/vir/adapters/datasus/bin/slurm_workdir.sh"
+slurm_load_env
+slurm_workdir_enter
+
+# The ablation notebook reads the saved runs from virola.db and the prepared datasets in
+# processed/. It only reads virola.db, so the database is not copied back.
+slurm_workdir_stage_in virola.db virola.db.wal "processed/prepared_*.parquet"
+slurm_workdir_stage_out validation outputs
+
 source "${UV_PROJECT_ENVIRONMENT:-$PROJ_ROOT/.venv}/bin/activate"
 
-mapfile -t CITIES < "$CITIES_FILE"
+CITIES=()
+while IFS= read -r city || [[ -n "$city" ]]; do
+    CITIES+=("$city")
+done < "$CITIES_FILE"
 
 if [[ "$SLURM_ARRAY_TASK_ID" -ge "${#CITIES[@]}" ]]; then
     echo "SLURM_ARRAY_TASK_ID=$SLURM_ARRAY_TASK_ID exceeds cities.txt length (${#CITIES[@]})" >&2
@@ -48,7 +56,11 @@ fi
 
 CITY="${CITIES[$SLURM_ARRAY_TASK_ID]}"
 PERMUTATIONS="${PERMUTATIONS:-1000}"
-OUTPUT_DIR="${OUTPUT_DIR:-data/validation/ablation}"
+if [[ -n "${SLURM_JOB_ID:-}" ]]; then
+    OUTPUT_DIR="${OUTPUT_DIR:-$DATA_DIR/validation/ablation}"
+else
+    OUTPUT_DIR="${OUTPUT_DIR:-data/validation/ablation}"
+fi
 
 echo "========================================================"
 echo "Job:     ${SLURM_ARRAY_JOB_ID:-local}_${SLURM_ARRAY_TASK_ID:-0}"
