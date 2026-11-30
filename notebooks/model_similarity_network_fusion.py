@@ -69,6 +69,7 @@ def _():
         save_run,
         update_run_finished_at,
     )
+    from vir.fused_affinity import fused_affinity_path, save_fused_affinity
     from vir.helpers import extract_dataset_name
     from vir.notebook_widgets import (
         create_file_dropdown,
@@ -91,6 +92,7 @@ def _():
         TemporalView,
         create_file_dropdown,
         extract_dataset_name,
+        fused_affinity_path,
         get_indicative_label,
         insert_run_leiden,
         insert_run_multi_k,
@@ -99,6 +101,7 @@ def _():
         load_terminology_labels,
         normalize_distance,
         update_run_finished_at,
+        save_fused_affinity,
         save_run,
         spectral_labels,
     )
@@ -733,6 +736,8 @@ def _(
     df,
     extract_dataset_name,
     file_path,
+    fused,
+    fused_affinity_path,
     fused_labels,
     indicative_codes_enabled,
     insert_run_leiden,
@@ -747,8 +752,10 @@ def _(
     n_missing_temporal,
     n_singletons,
     notes,
+    output_dir,
     pct_singletons,
     run_start,
+    save_fused_affinity,
     save_run,
     silhouette,
     snf_k,
@@ -785,6 +792,11 @@ def _(
         multi_k_results=multi_k_results,
     )
     insert_run_leiden(run_id, leiden_results)
+    save_fused_affinity(
+        fused_affinity_path(output_dir, run_id=run_id),
+        affinity=fused,
+        terminology_ids=common_ids,
+    )
     update_run_finished_at(run_id)
     print(f"💾 Run {run_id} saved to virola.db")
     return (run_id,)
