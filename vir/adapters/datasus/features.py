@@ -116,6 +116,19 @@ IBGE_CITY_MAP = {
 
 CITY_NAMES = [city["city"] for city in IBGE_CITY_MAP.values()]
 
+# English labels for figures and tables in publications
+REGION_TRANSLATIONS = {
+    "Norte": "North",
+    "Nordeste": "Northeast",
+    "Centro-Oeste": "Central-West",
+    "Sudeste": "Southeast",
+    "Sul": "South",
+}
+POPULATION_RANGE_TRANSLATIONS = {
+    "250 - 500 mil": "250K-500K",
+    "> 500 mil": "> 500K",
+}
+
 ORIGINAL_TO_REDUCED_AGE_GROUP = {
     "< 1 ano": "< 1 ano",
     "1 a 4 anos": "1 a 15 anos",
