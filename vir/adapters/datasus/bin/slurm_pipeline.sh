@@ -27,21 +27,17 @@ mkdir -p "$PROJ_ROOT/logs"
 
 cd "$PROJ_ROOT"
 
-# Under Slurm, run on node-local scratch: see slurm_workdir.sh.
 source "$PROJ_ROOT/vir/adapters/datasus/bin/slurm_workdir.sh"
 slurm_load_env
 slurm_workdir_enter
 
-# `vir pipeline run` reads terminologies and embeddings from virola.db, the raw export from
-# RAW_DATA_DIR (left on the shared filesystem) and, with --skip-clean, the cleaned interim files.
+# Inputs the pipeline reads, then the outputs to copy back.
 slurm_workdir_stage_in virola.db virola.db.wal
 if [[ " ${EXTRA_ARGS:-} " == *" --skip-clean "* ]]; then
     slurm_workdir_stage_in "interim/cleaned_*.parquet"
 else
     slurm_workdir_stage_out "interim/cleaned_*.parquet"
 fi
-# It writes runs to virola.db plus their per-record parquet in runs/, and the prepared datasets
-# that `vir validate ablation` reads later.
 slurm_workdir_stage_out virola.db virola.db.wal runs "processed/prepared_*.parquet" outputs
 
 echo "========================================================"

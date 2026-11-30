@@ -32,13 +32,11 @@ mkdir -p "$PROJ_ROOT/data/validation/ablation"
 
 cd "$PROJ_ROOT"
 
-# Under Slurm, run on node-local scratch: see slurm_workdir.sh.
 source "$PROJ_ROOT/vir/adapters/datasus/bin/slurm_workdir.sh"
 slurm_load_env
 slurm_workdir_enter
 
-# The ablation notebook reads the saved runs from virola.db and the prepared datasets in
-# processed/. It only reads virola.db, so the database is not copied back.
+# The ablation only reads virola.db, so the database is not copied back.
 slurm_workdir_stage_in virola.db virola.db.wal "processed/prepared_*.parquet"
 slurm_workdir_stage_out validation outputs
 
