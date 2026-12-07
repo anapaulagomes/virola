@@ -49,7 +49,7 @@ def _(ADAPTERS, args):
     adapter = ADAPTERS[adapter_name]
     model_name = args.get("model", adapter.default_model)
     terminology_csv_filename = adapter.terminology_csv_filename
-    return adapter_name, model_name, terminology_csv_filename
+    return adapter, adapter_name, model_name, terminology_csv_filename
 
 
 @app.cell
@@ -86,6 +86,7 @@ def _(torch):
 @app.cell
 def _(
     AutoModel,
+    adapter,
     device,
     get_or_download_model,
     load_tokenizer,
@@ -93,7 +94,9 @@ def _(
     os,
     torch,
 ):
-    tokenizer = load_tokenizer(get_or_download_model(model_name))
+    tokenizer = load_tokenizer(
+        get_or_download_model(model_name), accent_probe_words=adapter.accent_probe_words
+    )
     model = AutoModel.from_pretrained(get_or_download_model(model_name))
     model = model.to(device)
     model.eval()  # inference only
@@ -110,14 +113,14 @@ def _(embeddings_dimension):
 
 
 @app.cell
-def _(device, encode_descriptions, model, tokenizer):
+def _(adapter, device, encode_descriptions, model, tokenizer):
     def encode_batch(sentences):
-        # SapBERT was trained with the [CLS] representation.
         return encode_descriptions(
             sentences.to_list(),
             tokenizer=tokenizer,
             model=model,
-            pooling="cls",
+            pooling=adapter.description_pooling,
+            max_tokens=adapter.description_max_tokens,
             device=str(device),
         )
 
