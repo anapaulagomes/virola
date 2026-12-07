@@ -6,6 +6,8 @@ from vir.adapters.datasus.features import (
     ORIGINAL_AGE_GROUP,
     ORIGINAL_TO_REDUCED_AGE_GROUP,
     POPULATION_RANGE,
+    POPULATION_RANGE_TRANSLATIONS,
+    REGION_TRANSLATIONS,
 )
 
 
@@ -32,3 +34,13 @@ def test_code_types_mapping_normalises_to_canonical_keys():
 def test_population_range_buckets_are_ordered_ascending():
     assert POPULATION_RANGE[0] == "< 100 mil"
     assert POPULATION_RANGE[-1] == "> 500 mil"
+
+
+def test_region_translations_cover_every_city_region():
+    city_regions = {entry["region"] for entry in IBGE_CITY_MAP.values()}
+    assert city_regions <= REGION_TRANSLATIONS.keys()
+
+
+def test_population_range_translations_cover_every_city_population_range():
+    city_population_ranges = {entry["population_range"] for entry in IBGE_CITY_MAP.values()}
+    assert city_population_ranges <= POPULATION_RANGE_TRANSLATIONS.keys()
