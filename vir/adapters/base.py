@@ -1,9 +1,12 @@
 from abc import ABC, abstractmethod
 from pathlib import Path
+from typing import Literal
 
 import polars as pl
 
 from vir.config import OUTPUTS_DIR
+
+Pooling = Literal["cls", "mean"]
 
 
 class Adapter(ABC):
@@ -18,6 +21,13 @@ class Adapter(ABC):
     name: str
     default_model: str
     terminology_csv_filename: str
+    # How the code descriptions are encoded for the clinical view. These follow the
+    # adapter's language and ``default_model``.
+    description_pooling: Pooling
+    description_max_tokens: int
+    # Accented words of the dataset's language that the tokenizer must not turn into the
+    # unknown token. Empty when the model's vocabulary covers the language as published.
+    accent_probe_words: tuple[str, ...] = ()
 
     @abstractmethod
     def clean(
