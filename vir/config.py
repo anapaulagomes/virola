@@ -26,9 +26,8 @@ REFERENCES_DIR = PROJ_ROOT / "vir" / "adapters" / "datasus" / "references"
 VIEWS_CACHE_DIR = DATA_DIR / "views"
 VALIDATION_DIR = DATA_DIR / "validation"
 OUTPUTS_DIR = DATA_DIR / "outputs"
-# Third-party inputs that are not versioned (e.g. map geometries)
+# Third-party inputs that are not versioned (e.g. map geometries); adapters name their files
 EXTERNAL_DATA_DIR = DATA_DIR / "external"
-BRAZIL_STATES_GEOJSON = EXTERNAL_DATA_DIR / "brazil-states.geojson"
 
 RAW_DATA_FILE = RAW_DATA_DIR / "base_aesop_raw_extracao_01042026.parquet/*.parquet"
 

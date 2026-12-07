@@ -40,7 +40,8 @@ def _():
         presence_matrix,
         with_match_key,
     )
-    from vir.config import BRAZIL_STATES_GEOJSON, REFERENCES_DIR
+    from vir.adapters.datasus.viz import BRAZIL_STATES_GEOJSON
+    from vir.config import REFERENCES_DIR
     from vir.db import fetch_cluster_assignments, fetch_runs
 
     return (
