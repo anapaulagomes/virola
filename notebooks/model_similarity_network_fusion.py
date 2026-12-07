@@ -34,12 +34,10 @@ def _():
     import polars as pl
     import umap
     from dotenv import load_dotenv
-    from sklearn import cluster
     from snf import compute, metrics
 
     return (
         Path,
-        cluster,
         compute,
         datetime,
         go,
@@ -71,6 +69,7 @@ def _():
         save_run,
         update_run_finished_at,
     )
+    from vir.fused_affinity import fused_affinity_path, save_fused_affinity
     from vir.helpers import extract_dataset_name
     from vir.notebook_widgets import (
         create_file_dropdown,
@@ -79,6 +78,7 @@ def _():
         load_terminology_labels,
         normalize_distance,
     )
+    from vir.spectral import spectral_labels
     from vir.views import ClinicalView, DemographicView, TemporalView
 
     return (
@@ -92,6 +92,7 @@ def _():
         TemporalView,
         create_file_dropdown,
         extract_dataset_name,
+        fused_affinity_path,
         get_indicative_label,
         insert_run_leiden,
         insert_run_multi_k,
@@ -100,7 +101,9 @@ def _():
         load_terminology_labels,
         normalize_distance,
         update_run_finished_at,
+        save_fused_affinity,
         save_run,
+        spectral_labels,
     )
 
 
@@ -444,10 +447,10 @@ def _(mo):
 
 
 @app.cell
-def _(cluster, fused, n_clusters, np):
+def _(fused, n_clusters, np, spectral_labels):
     # Apply spectral clustering with optimal number of clusters
     print(f"Performing spectral clustering with n_clusters={n_clusters}...")
-    fused_labels = cluster.spectral_clustering(fused, n_clusters=n_clusters)
+    fused_labels = spectral_labels(fused, n_clusters=n_clusters)
 
     # Show cluster distribution
     unique, counts = np.unique(fused_labels, return_counts=True)
@@ -664,11 +667,11 @@ def _(cluster_sizes, n_clusters, px):
 
 
 @app.cell
-def _(cluster, common_ids, fused, metrics, np, pl, n_permutations, AFFINITY_ZSCORE_SEED):
+def _(common_ids, fused, metrics, np, pl, n_permutations, spectral_labels, AFFINITY_ZSCORE_SEED):
     multi_k_results = []
 
     for _nr_cluster in [50, 100, 150, 200, 250, 300]:
-        _labels = cluster.spectral_clustering(fused, n_clusters=_nr_cluster)
+        _labels = spectral_labels(fused, n_clusters=_nr_cluster)
         _silhouette = metrics.silhouette_score(fused, _labels)
         _zaff = metrics.affinity_zscore(
             fused, _labels, n_perms=n_permutations, seed=AFFINITY_ZSCORE_SEED
@@ -733,6 +736,8 @@ def _(
     df,
     extract_dataset_name,
     file_path,
+    fused,
+    fused_affinity_path,
     fused_labels,
     indicative_codes_enabled,
     insert_run_leiden,
@@ -747,8 +752,10 @@ def _(
     n_missing_temporal,
     n_singletons,
     notes,
+    output_dir,
     pct_singletons,
     run_start,
+    save_fused_affinity,
     save_run,
     silhouette,
     snf_k,
@@ -785,6 +792,11 @@ def _(
         multi_k_results=multi_k_results,
     )
     insert_run_leiden(run_id, leiden_results)
+    save_fused_affinity(
+        fused_affinity_path(output_dir, run_id=run_id),
+        affinity=fused,
+        terminology_ids=common_ids,
+    )
     update_run_finished_at(run_id)
     print(f"💾 Run {run_id} saved to virola.db")
     return (run_id,)
