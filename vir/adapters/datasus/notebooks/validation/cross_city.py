@@ -18,12 +18,13 @@ def _():
 
 @app.cell
 def _():
-    from data.publication.commons import (
+    from vir.adapters.datasus import DatasusAdapter
+    from vir.adapters.datasus.features import (
+        CITY_NAMES,
+        CODE_TYPES_MAPPING,
         POPULATION_RANGE_TRANSLATIONS,
         REGION_TRANSLATIONS,
     )
-    from vir.adapters.datasus import DatasusAdapter
-    from vir.adapters.datasus.features import CITY_NAMES, CODE_TYPES_MAPPING
     from vir.adapters.datasus.viz import AGE_GROUP_COLOR, SEX_COLOR
     from vir.config import DATA_DIR, REFERENCES_DIR
     from vir.db import fetch_cluster_assignments, fetch_runs
@@ -346,7 +347,8 @@ def _(
                         "city_a": _ca,
                         "city_b": _cb,
                         "cluster_a": int(_cluster_a),
-                        "cluster_b": int(_row["cluster_b"][0]),
+                        # None when the anchor cluster shares no code with the other city
+                        "cluster_b": _row["cluster_b"][0],
                         "jaccard": float(_row["jaccard"][0]),
                     }
                 )
@@ -388,6 +390,14 @@ def _(arbo_jaccard_df_filtered, mo):
         that arboviroses is consistent across cities.*
         """)
         _callout_kind = "success"
+
+    # `--tau` replaces the calibrated threshold, e.g. to score several partitions of the same
+    # data with one common threshold.
+    _fixed_tau = mo.cli_args().get("tau") if mo.app_meta().mode == "script" else None
+    if _fixed_tau is not None:
+        tau = float(_fixed_tau)
+        _callout_content = mo.md(f"Using the threshold given with `--tau`: **τ = {tau:.3f}**")
+        _callout_kind = "info"
 
     mo.callout(
         _callout_content,

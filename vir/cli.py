@@ -441,29 +441,6 @@ def view_temporal(
 # ============================================================================
 
 
-@model_app.command("indicative-codes")
-def model_indicative_codes(
-    input_file: Path = typer.Option(..., "--input", help="Input CSV file with labeled data"),
-    output_file: Path = typer.Option(..., "--output", help="Output CSV file for probabilities"),
-):
-    """Train indicative codes classifier using SetFit."""
-    notebook = PROJ_ROOT / "notebooks/model_indicative_codes.py"
-    args = [
-        "--input",
-        str(input_file),
-        "--output",
-        str(output_file),
-    ]
-
-    exit_code = run_marimo_notebook(notebook, args)
-    if exit_code == 0:
-        typer.secho(
-            f"✓ Model trained successfully. Results saved to: {output_file}",
-            fg=typer.colors.GREEN,
-        )
-    sys.exit(exit_code)
-
-
 @model_app.command("snf")
 def model_snf(
     dataset: str = typer.Option(..., "--dataset", "-d", help="Dataset file path or name"),
