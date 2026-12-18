@@ -112,6 +112,9 @@ class AktinAdapter(Adapter):
         "VIROLA_AKTIN_MODEL", "cambridgeltl/SapBERT-UMLS-2020AB-all-lang-from-XLMR"
     )
     terminology_csv_filename = "icd10gm_aktin.csv"
+    # SapBERT is trained and evaluated on the [CLS] vector of names of at most 25 tokens.
+    description_pooling = "cls"
+    description_max_tokens = 25
 
     def clean(
         self,

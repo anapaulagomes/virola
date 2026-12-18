@@ -40,6 +40,10 @@ class DatasusAdapter(Adapter):
         "VIROLA_DATASUS_MODEL", "cambridgeltl/SapBERT-from-PubMedBERT-fulltext"
     )
     terminology_csv_filename = "cid10_ciap2_ab.csv"
+    # SapBERT is trained and evaluated on the [CLS] vector of names of at most 25 tokens.
+    description_pooling = "cls"
+    description_max_tokens = 25
+    accent_probe_words = ("ação", "combustão", "índice", "saúde", "pé", "crônica", "febre")
 
     def clean(
         self,

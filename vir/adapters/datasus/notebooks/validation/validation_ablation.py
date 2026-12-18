@@ -14,7 +14,6 @@ def _():
     import polars as pl
     from dotenv import load_dotenv
     from loguru import logger
-    from sklearn import cluster
     from sklearn.metrics import (
         adjusted_rand_score,
         normalized_mutual_info_score,
@@ -36,6 +35,7 @@ def _():
         distance_to_affinity,
         load_and_prepare_dataframe,
     )
+    from vir.spectral import spectral_labels
     from vir.views import ClinicalView, DemographicView, TemporalView
 
     return (
@@ -49,7 +49,6 @@ def _():
         TemporalView,
         VALIDATION_DIR,
         adjusted_rand_score,
-        cluster,
         compute,
         cosine_similarity,
         distance_to_affinity,
@@ -66,6 +65,7 @@ def _():
         np,
         pl,
         slugify,
+        spectral_labels,
     )
 
 
@@ -267,7 +267,6 @@ def _(
     DemographicView,
     TemporalView,
     adjusted_rand_score,
-    cluster,
     compute,
     distance_to_affinity,
     fetch_cluster_assignments,
@@ -276,6 +275,7 @@ def _(
     mo,
     np,
     selected_runs,
+    spectral_labels,
 ):
     _scan_run = selected_runs[0]
     _scan_assignments = fetch_cluster_assignments(_scan_run["run_id"]).sort("terminology_id")
@@ -309,9 +309,7 @@ def _(
     ]
     _scan_fused = compute.snf(_scan_affinities, K=_scan_run["snf_k"])
     _scan_fused = np.nan_to_num(_scan_fused, nan=0.0, posinf=1.0, neginf=0.0)
-    _scan_rerun_labels = cluster.spectral_clustering(
-        _scan_fused, n_clusters=_scan_run["n_clusters"], random_state=42
-    )
+    _scan_rerun_labels = spectral_labels(_scan_fused, n_clusters=_scan_run["n_clusters"])
     _scan_ari = adjusted_rand_score(_scan_stored_labels, _scan_rerun_labels)
     logger.info(
         f"[3] ARI Full model re-run vs stored labels: {_scan_ari:.4f} "
@@ -337,7 +335,6 @@ def _(
     DemographicView,
     TemporalView,
     adjusted_rand_score,
-    cluster,
     compute,
     cosine_similarity,
     distance_to_affinity,
@@ -351,6 +348,7 @@ def _(
     np,
     pl,
     selected_runs,
+    spectral_labels,
 ):
     _CONDITIONS = [
         {
@@ -430,7 +428,7 @@ def _(
             affinities = [view_affinities[view] for view in condition["views"]]
             fused = compute.snf(affinities, K=snf_k)
             fused = np.nan_to_num(fused, nan=0.0, posinf=1.0, neginf=0.0)
-        labels = cluster.spectral_clustering(fused, n_clusters=n_clusters, random_state=42)
+        labels = spectral_labels(fused, n_clusters=n_clusters)
         return fused, labels
 
     def _run_ablation_for_city(run, conditions, permutation_count):

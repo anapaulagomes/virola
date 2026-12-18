@@ -12,21 +12,23 @@ def _():
     import numpy as np
     import polars as pl
     import torch
-    from transformers import AutoModel, AutoTokenizer
+    from transformers import AutoModel
 
     from vir.adapters import ADAPTERS
     from vir.config import PROCESSED_DATA_DIR
     from vir.db import create_embeddings_table_if_not_exists, insert
     from vir.helpers import get_or_download_model
+    from vir.terminologies.encoding import encode_descriptions, load_tokenizer
 
     return (
         ADAPTERS,
         AutoModel,
-        AutoTokenizer,
         PROCESSED_DATA_DIR,
         create_embeddings_table_if_not_exists,
+        encode_descriptions,
         get_or_download_model,
         insert,
+        load_tokenizer,
         mo,
         np,
         os,
@@ -47,7 +49,7 @@ def _(ADAPTERS, args):
     adapter = ADAPTERS[adapter_name]
     model_name = args.get("model", adapter.default_model)
     terminology_csv_filename = adapter.terminology_csv_filename
-    return adapter_name, model_name, terminology_csv_filename
+    return adapter, adapter_name, model_name, terminology_csv_filename
 
 
 @app.cell
@@ -78,21 +80,23 @@ def _(PROCESSED_DATA_DIR, pl, terminology_csv_filename):
 @app.cell
 def _(torch):
     device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
-    batch_size = 128
-    return batch_size, device
+    return (device,)
 
 
 @app.cell
 def _(
     AutoModel,
-    AutoTokenizer,
+    adapter,
     device,
     get_or_download_model,
+    load_tokenizer,
     model_name,
     os,
     torch,
 ):
-    tokenizer = AutoTokenizer.from_pretrained(get_or_download_model(model_name))
+    tokenizer = load_tokenizer(
+        get_or_download_model(model_name), accent_probe_words=adapter.accent_probe_words
+    )
     model = AutoModel.from_pretrained(get_or_download_model(model_name))
     model = model.to(device)
     model.eval()  # inference only
@@ -109,37 +113,15 @@ def _(embeddings_dimension):
 
 
 @app.cell
-def _(
-    batch_size,
-    device,
-    embeddings_dimension,
-    model,
-    np,
-    out_dtype,
-    tokenizer,
-    torch,
-):
-    @torch.inference_mode()
+def _(adapter, device, encode_descriptions, model, tokenizer):
     def encode_batch(sentences):
-        out = []
-        for i in range(0, len(sentences), batch_size):
-            chunk = sentences[i : i + batch_size].to_list()
-            toks = tokenizer(
-                chunk, padding="max_length", max_length=25, truncation=True, return_tensors="pt"
-            )
-            toks = {k: v.to(device) for k, v in toks.items()}
-            last_hidden = model(**toks).last_hidden_state
-            cls = last_hidden[:, 0, :].to("cpu").numpy().astype(np.float32, copy=False)
-
-            # L2 normalize
-            norms = np.linalg.norm(cls, axis=1, keepdims=True) + 1e-12
-            cls = cls / norms
-
-            out.append(cls)
-        return (
-            np.concatenate(out, axis=0)
-            if out
-            else np.empty((0, embeddings_dimension), dtype=out_dtype)
+        return encode_descriptions(
+            sentences.to_list(),
+            tokenizer=tokenizer,
+            model=model,
+            pooling=adapter.description_pooling,
+            max_tokens=adapter.description_max_tokens,
+            device=str(device),
         )
 
     return (encode_batch,)
