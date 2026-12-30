@@ -1164,20 +1164,64 @@ def _(
     )
 
     _display_offsets = {
-        "Porto Alegre": (-1.0, -1.0),
-        "Gravataí": (1.0, 1.0),
+        "Porto Alegre": (-1.3, -1.3),
+        "Gravataí": (1.0, 1.5),
+        "Anápolis": (-1.1, -1.7),
+        "Distrito Federal": (0.9, 1.5),
     }
+    # Sequential and readable with colour vision deficiency; darker means higher coverage.
+    _coverage_colorscale = "Viridis_r"
+    _legend_recalls = (0.25, 0.5, 1.0)
 
-    def _wedge_path(center_lat, center_lon, fraction, radius_deg=1.3, n_points=48):
+    def _wedge_path(center_lat, center_lon, fraction, radius_deg=1.6, n_points=60):
         _fraction = max(min(fraction, 1.0), 0.0)
         _cos_lat = math.cos(math.radians(center_lat))
         _angles = [90.0 - 360.0 * _fraction * step / n_points for step in range(n_points + 1)]
-        _lats = [center_lat + radius_deg * math.sin(math.radians(a)) for a in _angles]
-        _lons = [center_lon + radius_deg * math.cos(math.radians(a)) / _cos_lat for a in _angles]
+        # Mercator stretches latitude by 1 / cos(lat), so this keeps every disc round and equal.
+        _lats = [center_lat + radius_deg * _cos_lat * math.sin(math.radians(a)) for a in _angles]
+        _lons = [center_lon + radius_deg * math.cos(math.radians(a)) for a in _angles]
         if _fraction < 1.0:
             _lats = [center_lat, *_lats, center_lat]
             _lons = [center_lon, *_lons, center_lon]
         return _lats, _lons
+
+    def _add_glyph(figure, center_lat, center_lon, fraction, fill_color):
+        """Draw the wedge over the outline of the full disc, which stands for a recall of 1."""
+        for _part, _color, _outline in [
+            (1.0, "white", "#888888"),
+            (fraction, fill_color, "#222222"),
+        ]:
+            _lats, _lons = _wedge_path(center_lat, center_lon, _part)
+            figure.add_trace(
+                go.Scattergeo(
+                    lat=_lats,
+                    lon=_lons,
+                    mode="lines",
+                    fill="toself",
+                    fillcolor=_color,
+                    line=dict(color=_outline, width=0.8),
+                    hoverinfo="skip",
+                    showlegend=False,
+                )
+            )
+
+    def _add_recall_legend(figure):
+        """Show the angular encoding with example glyphs in the empty south-west of the map."""
+        _legend_lons = [-72.0 + 4.6 * _position for _position in range(len(_legend_recalls))]
+        for _recall, _lon in zip(_legend_recalls, _legend_lons):
+            _add_glyph(figure, -26.5, _lon, _recall, "#BBBBBB")
+        _labels = [f"{_recall:.0%}" for _recall in _legend_recalls]
+        figure.add_trace(
+            go.Scattergeo(
+                lat=[-29.2] * len(_labels) + [-23.6],
+                lon=[*_legend_lons, _legend_lons[1]],
+                mode="text",
+                text=[*_labels, "Best-cluster recall"],
+                textfont=dict(size=13, color="#222222"),
+                hoverinfo="skip",
+                showlegend=False,
+            )
+        )
 
     def pacman_map(syndrome_key: str, title: str):
         _data = (
@@ -1197,7 +1241,7 @@ def _(
             for _row in _rows
         ]
         _coverages = [max(min(_row["coverage"], 1.0), 0.0) for _row in _rows]
-        _fill_colors = px.colors.sample_colorscale("RdYlGn", _coverages)
+        _fill_colors = px.colors.sample_colorscale(_coverage_colorscale, _coverages)
 
         _figure = go.Figure()
 
@@ -1216,7 +1260,7 @@ def _(
                 lon=brazil_region_lons,
                 lat=brazil_region_lats,
                 mode="lines",
-                line=dict(color="#3A3A3A", width=1.4),
+                line=dict(color="#777777", width=1),
                 hoverinfo="skip",
                 showlegend=False,
             )
@@ -1230,7 +1274,7 @@ def _(
                     lat=[_row["lat"], _display_lat],
                     lon=[_row["lon"], _display_lon],
                     mode="lines",
-                    line=dict(color="#999999", width=0.8, dash="dot"),
+                    line=dict(color="#555555", width=1),
                     hoverinfo="skip",
                     showlegend=False,
                 )
@@ -1239,24 +1283,15 @@ def _(
         for (_display_lat, _display_lon), _row, _fill_color in zip(
             _display_coordinates, _rows, _fill_colors
         ):
-            _lats, _lons = _wedge_path(_display_lat, _display_lon, _row["best_cluster_recall"])
-            _figure.add_trace(
-                go.Scattergeo(
-                    lat=_lats,
-                    lon=_lons,
-                    mode="lines",
-                    fill="toself",
-                    fillcolor=_fill_color,
-                    line=dict(color="#444444", width=0.6),
-                    hoverinfo="skip",
-                    showlegend=False,
-                )
+            _add_glyph(
+                _figure, _display_lat, _display_lon, _row["best_cluster_recall"], _fill_color
             )
+        _add_recall_legend(_figure)
 
         _figure.add_trace(
             go.Scattergeo(
-                lat=[_coordinate[0] for _coordinate in _display_coordinates],
-                lon=[_coordinate[1] for _coordinate in _display_coordinates],
+                lat=[_row["lat"] for _row in _rows],
+                lon=[_row["lon"] for _row in _rows],
                 mode="markers",
                 marker=dict(size=3, color="#222222"),
                 customdata=_data.select(["city", "best_cluster_recall", "coverage"]).to_numpy(),
@@ -1277,12 +1312,12 @@ def _(
                 marker=dict(
                     size=0.1,
                     color=_coverages,
-                    colorscale="RdYlGn",
+                    colorscale=_coverage_colorscale,
                     cmin=0,
                     cmax=1,
                     showscale=True,
                     colorbar=dict(
-                        title="Coverage",
+                        title="Corpus coverage",
                         tickformat=".0%",
                         orientation="h",
                         x=0.5,

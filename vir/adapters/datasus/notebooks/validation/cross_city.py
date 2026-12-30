@@ -11,9 +11,11 @@ def _():
     import igraph as ig
     import marimo as mo
     import plotly.express as px
+    import plotly.graph_objects as go
     import polars as pl
+    from plotly.subplots import make_subplots
 
-    return ig, json, mo, pl, px
+    return go, ig, json, make_subplots, mo, pl, px
 
 
 @app.cell
@@ -961,13 +963,13 @@ def _(component_membership):
 @app.cell
 def _(
     component_membership,
+    go,
+    make_subplots,
     mo,
     mutual_edges,
     outputs_dir,
     pl,
-    px,
     selected_cities,
-    tau,
     valid_component_ids,
 ):
     _full_component_ids = (
@@ -1008,7 +1010,8 @@ def _(
     _component_order = (
         _heatmap_long.group_by("component_id")
         .agg(pl.col("median_jaccard").median().alias("overall_median"))
-        .sort("overall_median", descending=True)["component_id"]
+        .with_columns(pl.col("component_id").cast(pl.Int64).alias("component_number"))
+        .sort(["overall_median", "component_number"], descending=[True, False])["component_id"]
         .to_list()
     )
 
@@ -1022,92 +1025,106 @@ def _(
     _component_labels = [col for col in _component_order if col in _pivot.columns]
     _matrix = _pivot.select(_component_labels).to_numpy()
 
-    _fig = px.imshow(
-        _matrix,
-        x=_component_labels,
-        y=_city_labels,
-        color_continuous_scale="Blues",
-        zmin=tau,
-        zmax=1.0,
-        aspect="auto",
-        labels={"color": "Jaccard", "x": "Component ID", "y": "City"},
-        # text_auto=".2f",
+    _median_by_component = dict(
+        _heatmap_long.group_by("component_id")
+        .agg(pl.col("median_jaccard").median().alias("overall_median"))
+        .iter_rows()
     )
+    _medians = [_median_by_component[_component_id] for _component_id in _component_labels]
+
+    # Identifiers belong to the stored run (seed 42) and change when the partition changes.
+    _highlighted_syndromes = {
+        "47": "Bacterial pneumonia",
+        "8": "Menstrual disorders",
+        "15": "Depressive episodes",
+        "27": "Influenza",
+    }
+    _missing_highlights = sorted(set(_highlighted_syndromes) - set(_component_labels))
+    if _missing_highlights:
+        print(f"Highlighted components not in this run: {', '.join(_missing_highlights)}")
+    _tick_labels = [
+        f"<b>{_component_id}</b>" if _component_id in _highlighted_syndromes else _component_id
+        for _component_id in _component_labels
+    ]
+
+    _fig = make_subplots(
+        rows=2, cols=1, shared_xaxes=True, row_heights=[0.22, 0.78], vertical_spacing=0.03
+    )
+    _fig.add_trace(
+        go.Bar(x=_component_labels, y=_medians, marker_color="#7A8CA3", showlegend=False),
+        row=1,
+        col=1,
+    )
+    _fig.add_trace(
+        go.Heatmap(
+            z=_matrix,
+            x=_component_labels,
+            y=_city_labels,
+            colorscale="Blues",
+            zmin=0.2,
+            zmax=1.0,
+            colorbar=dict(title="Jaccard", len=0.78, y=0.39, thickness=18),
+        ),
+        row=2,
+        col=1,
+    )
+    _fig.update_xaxes(
+        type="category",
+        categoryorder="array",
+        categoryarray=_component_labels,
+        tickmode="array",
+        tickvals=_component_labels,
+        ticktext=_tick_labels,
+    )
+    _fig.update_xaxes(
+        title="Component ID (ordered by decreasing median Jaccard)",
+        tickfont=dict(size=13),
+        row=2,
+        col=1,
+    )
+    _fig.update_yaxes(
+        title=dict(text="Median<br>Jaccard", font=dict(size=15)),
+        tickfont=dict(size=12),
+        range=[0, 1],
+        row=1,
+        col=1,
+    )
+    _fig.update_yaxes(autorange="reversed", row=2, col=1)
     _fig.update_layout(
-        xaxis_title="Component ID",
-        yaxis_title="",
-        font=dict(size=20),
-        height=max(420, 34 * len(_city_labels) + 200),
         width=1400,
-        margin=dict(l=120, r=120, t=90, b=80),
+        height=680,
+        font=dict(size=17),
         paper_bgcolor="white",
         plot_bgcolor="white",
-    )
-    _fig.update_xaxes(tickfont=dict(size=12), automargin=True)
-    _fig.update_yaxes(tickfont=dict(size=18), automargin=True)
-    _fig.update_coloraxes(
-        colorbar=dict(
-            lenmode="fraction",
-            len=1.06,
-            yref="paper",
-            y=0.5,
-            yanchor="middle",
-            x=1.01,
-            xanchor="left",
-            thickness=20,
-            outlinewidth=1,
-            outlinecolor="rgb(180, 180, 180)",
-            tickfont=dict(size=12),
-            title=dict(text=""),
-        ),
-        cmin=0.2,
-        cmax=1,
-    )
-    _fig.add_annotation(
-        x=1.01,
-        y=1.0,
-        xref="paper",
-        yref="paper",
-        text="Jaccard",
-        showarrow=False,
-        xanchor="left",
-        yanchor="bottom",
-        yshift=18,
-        font=dict(size=18, color="black"),
+        margin=dict(l=130, r=110, t=30, b=70),
     )
 
-    _highlighted_syndromes = {
-        "88": "Intestinal infections",
-        "99": "Influenza",
-        "9": "Anxiety",
-        "58": "Irregular / excessive menstruation",
-    }
-    for _component_id, _syndrome_label in _highlighted_syndromes.items():
-        if _component_id not in _component_labels:
-            continue
+    _highlighted_ids = [_id for _id in _component_labels if _id in _highlighted_syndromes]
+    for _position, _component_id in enumerate(_highlighted_ids):
         _column_index = _component_labels.index(_component_id)
-        _fig.add_vrect(
+        # Alternate heights, so that the labels of neighbouring components do not overlap.
+        _label_offset = -62 if _position % 2 == 0 else -30
+        _fig.add_shape(
+            type="rect",
             x0=_column_index - 0.5,
             x1=_column_index + 0.5,
-            line_width=2,
-            line_color="black",
-            fillcolor="rgba(0, 0, 0, 0)",
+            y0=-0.5,
+            y1=len(_city_labels) - 0.5,
+            line=dict(color="#D55E00", width=3),
+            row=2,
+            col=1,
         )
         _fig.add_annotation(
             x=_column_index,
-            y=1.0,
-            xref="x",
-            yref="y domain",
-            text=_syndrome_label,
+            y=_medians[_column_index],
+            text=_highlighted_syndromes[_component_id],
             showarrow=True,
-            arrowhead=2,
-            arrowwidth=1.5,
-            arrowcolor="black",
+            arrowhead=0,
             ax=0,
-            ay=-30,
-            xanchor="center",
-            yanchor="bottom",
-            font=dict(size=18, color="black"),
+            ay=_label_offset,
+            font=dict(size=14, color="#A34700"),
+            row=1,
+            col=1,
         )
 
     _fig.write_image(outputs_dir / "cross_city_heatmap.pdf", format="pdf", scale=2)
