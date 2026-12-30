@@ -239,7 +239,8 @@ def _(pl):
         )
 
         return (
-            result.sort("jaccard", descending=True)
+            # Ties go to the lowest cluster_b; otherwise the match depends on the row order.
+            result.sort(["jaccard", "cluster_b"], descending=[True, False])
             .group_by("cluster_a")
             .first()
             .with_columns(
